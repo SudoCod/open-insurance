@@ -1,8 +1,10 @@
 # Core Domain Model
 
-**Status:** Draft v2. Under review in T-001. The first round of open questions has been answered.
+**Status:** Draft v3. Under review in T-001. Rounds 1–3 of the open questions have been answered (§10).
 
-This document defines the core business entities, how they relate to each other, who can see what, and how a product moves from the catalog to an employee's enrollment.
+This document defines the core business entities, how they relate to each other, who can do what, and how a product moves from the catalog to an employee's enrollment.
+
+**This is a conceptual model.** Database structures are designed per service in each stack ADR, and discussed before they're built.
 
 **Billing, commissions and payments are out of scope here.** They'll be designed once this model is finalized.
 
@@ -14,21 +16,21 @@ This document defines the core business entities, how they relate to each other,
 Platform (system)
 ├── Registries: Agencies, Vendors, Companies, Products, Vendor Products
 └── Tenant                     the main business entity; it has an owner
-    ├── assigned Agencies      bring companies to the tenant (sub-agencies under them)
+    ├── assigned Agencies      bring companies to the tenant (sub-agencies inherit the assignment)
     ├── assigned Vendors       provide insurance products
     ├── linked Companies       corporate clients, worked with by one or more agencies
-    │   └── Employees          enroll in plans
+    │   └── Employees          one shared list per company; enroll in plans
     └── Templates              bundles of vendor products, assigned to agencies
 ```
 
 | Level | Who works here | What they do |
 |---|---|---|
-| **Platform** | System administrators | Create and brand tenants. Maintain the agency, vendor, company and product registries. Turn products into vendor products. Assign agencies and vendors to tenants. Can see everything. |
+| **Platform** | System administrators | Create and brand tenants. Maintain the registries. Assign agencies and vendors to tenants. Approve sensitive actions (§7). Can see everything. |
 | **Tenant** | Tenant owner and tenant associates | Manage their assigned agencies and vendors, build templates (with their own overrides), assign templates to agencies, and oversee proposals, plans and enrollments in the tenant. |
-| **Agency** | Agency associates | Bring in companies, create proposals from assigned templates (with their own overrides), and send them. A parent agency also sees and manages its sub-agencies' work. |
+| **Agency** | Agency associates | Bring in companies, create proposals from a subset of an assigned template's products (with their own overrides), and send them. A parent agency also sees and manages its sub-agencies' work. |
 | **Company** | Company associates (HR / admins) | Review proposals, accept a selection of products, manage employees, run enrollment. They are the only ones, apart from the platform, who see their activity across tenants. |
-| **Employee** | The employee | Views the plans offered to them, enrolls themselves and their dependents, and changes their own elections. |
-| **Vendor** | Vendor associates | View and maintain their vendor products. Later, also receive enrollment data. |
+| **Employee** | The employee | Views the plans offered to them, enrolls themselves and their dependents, and changes elections during windows or after a life event. |
+| **Vendor** | Vendor associates | Maintain their own vendor products directly, within their permissions. Later, also receive enrollment data. |
 
 ---
 
@@ -39,7 +41,7 @@ Platform (system)
 | **Platform** | The system level, above all tenants. |
 | **Tenant** | The main business entity. It has an owner, its own domain, branding and data, and is isolated from other tenants. |
 | **Agency** | An organization that brings companies to the platform. It is registered at platform level, can have a parent agency, and is assigned to one or more tenants. |
-| **Sub-agency** | An agency whose `parent_agency_id` is set. Its parent sees its companies and proposals, and its templates come from the parent. |
+| **Sub-agency** | An agency with a parent. It inherits the parent's tenant assignments and can use its templates. Its parent sees its work. |
 | **Vendor** | An organization that provides insurance products. It is registered at platform level and assigned to tenants. |
 | **Company** | A legal employer, registered once at platform level and identified by its tax ID. |
 | **Tenant Company** | A company's relationship with one tenant. A company can have relationships with several tenants. |
@@ -49,27 +51,34 @@ Platform (system)
 | **Associate** | A person who works for a tenant, agency, company or vendor. An associate is a user with a membership in that organization. |
 | **Employee** | A person employed by a company. Has an HR record, and optionally a user account for the employee portal. |
 | **Dependent** | A spouse, child or other person an employee can cover under a plan. |
-| **Product Class** | A top-level category of insurance product. Classes are ordered for display. |
-| **Product Type** | A sub-category within a class. |
-| **Specification** | A named attribute defined per class, with a value type (text, yes/no, number, money or percentage). A product holds values for its class's specifications. |
-| **Product** | A platform-level insurance product: its details, specification values, media, eligibility, add-ons and rules. |
-| **Product Group** | A set of product variants shown to the user as one choice, for example one coverage amount offered as separate age- and state-specific variants. The variant that actually applies is chosen by eligibility such as age, state and tobacco use. |
-| **Add-on** | A product that can only be attached to a specific parent product. |
-| **Coverage Tier** | Who a product covers: the employee only, employee + spouse, employee + children, or family. |
-| **Rate Bucket** | One component of a rate, for example a platform-controlled portion and an agency-adjustable portion. A tier's rate is the sum of its buckets. Each bucket controls whether it can be edited and where it's displayed. |
-| **Vendor Product** | A product combined with a vendor. It holds the vendor's rates per tier (broken into buckets) and the platform's overrides to the product's defaults. |
-| **Override layer** | A level allowed to modify a product: vendor product (platform) → template (tenant) → proposal (agency). |
-| **Product Rule** | A product's own constraint on eligibility, selection or dependencies (§4.4). |
+| **Product Class** | The top level of the two-level product categorization. Each class defines the attributes its products have. |
+| **Product Type** | The second level, within a class. |
+| **Attribute Definition** | An attribute that every product in a class has: name, value type (text, yes/no, number, money, percentage) and display order. |
+| **Product** | A platform-level insurance product: details, attribute values, media, allowed coverage tiers, pricing method, rating factors and rules. |
+| **Add-on** | A full product that can only be selected together with a specific parent product. |
+| **Coverage Tier** | Who a product covers, for example employee only or family. The platform keeps one list; each product picks the tiers it offers. |
+| **Pricing Method** | How a product's cost is calculated: flat per tier, age-banded, per unit of coverage, or a percentage of salary. |
+| **Rating Factor** | A characteristic the rate depends on, such as age band, state or tobacco use. The list can grow. |
+| **Rate Component** | One portion of a rate. The platform keeps one global list of components. A rate's total is the sum of its components. |
+| **Lock Policy** | Says who can change a field or rate component, and within what limits. |
+| **Vendor Product** | A product combined with a vendor. It holds the vendor's effective-dated rate versions and the platform's or vendor's overrides. |
+| **Rate Version** | A complete set of rates for a vendor product, valid for an effective date range. |
+| **Override layer** | A level allowed to modify a product: vendor product (platform or vendor) → template (tenant) → proposal (agency). |
+| **Built-in Rule** | A product rule type written in code and configured with values per product, such as age eligibility or state availability (§4.6). |
+| **Rule Expression** | A product rule or permission condition written in the platform's expression language. It can override a built-in rule or add an extra condition (§4.6). |
 | **Template** | A tenant-owned bundle of vendor products, with the tenant's overrides. |
 | **Template Assignment** | Makes a template available to an agency, and so to its sub-agencies, for a date range. |
-| **Proposal** | An offer an agency makes to a company (or a prospect), built from an assigned template, with the agency's overrides. |
+| **Proposal** | An offer an agency makes to a company (or a prospect), built from a subset of an assigned template's products, with the agency's overrides. |
 | **Plan** | What a company gets when it accepts a proposal: a frozen copy of the products, rates and rules it selected. |
-| **Enrollment** | An employee's elections in a plan: which products, coverage tiers and dependents. |
+| **Enrollment** | An employee's elections in a plan: which products, coverage tiers, coverage amounts and dependents. |
+| **Qualifying Life Event** | An event such as marriage or a birth that opens a special enrollment window for one employee. |
 | **Auto-enrollment** | The company enrolls eligible employees automatically, following rules such as a budget. |
+| **Approval** | A request a platform admin must approve before a sensitive action takes effect (§7). |
 | **User** | A global login identity. One person has one user account. |
-| **Membership** | Links a user to a scope (platform, tenant, agency, company, vendor or employee) with roles. |
-| **Role** | A named set of permissions for a scope. Some roles are predefined; tenants can also define custom ones. |
-| **Grant** | An explicit permission that gives access across tenants. |
+| **Membership** | Links a user to a scope (platform, tenant, agency, company, vendor or employee). |
+| **Group** | A named set of users within a scope, used for granting permissions together. |
+| **Role** | A named set of permission rules. Some roles are predefined; tenants can also define custom ones. |
+| **Permission Rule** | Who (user, group or role) can or cannot do which action, on which resource, in what scope, under what condition (§6). |
 | **Home context** | The organization the user belongs to. It decides branding. |
 | **Acting context** | The tenant and organization whose data the user is working with. It decides authorization and data isolation. |
 
@@ -79,111 +88,155 @@ Platform (system)
 
 ### 3.1 Organizations
 
-Agencies, vendors and companies are all **registered once at platform level** and **linked to tenants**. The link rows hold the tenant-specific state.
+Agencies, vendors and companies are all **registered once at platform level** and **linked to tenants**. The link records hold the tenant-specific state.
 
-| Entity | Key fields | Owner |
+| Entity | Key information | Owner |
 |---|---|---|
-| **Tenant** | `id`, `name`, `code`, `status` (`provisioning`, `active`, `suspended`, `closed`), `owner_user_id`, `subdomain`, `custom_domain`, `settings` | `tenant-go` |
-| **Agency** | `id`, `name`, `code`, `dba`, `tax_id`, `status`, `parent_agency_id` (optional), `licensed_states[]`, contact | `organization-flask` |
-| **TenantAgency** | `tenant_id`, `agency_id`, `status`, `assigned_at`, `assigned_by` | `organization-flask` |
-| **Vendor** | `id`, `name`, `code`, `type` (`carrier`, `service_provider`), `status`, contact | `organization-flask` |
-| **TenantVendor** | `tenant_id`, `vendor_id`, `status`, `assigned_at` | `organization-flask` |
-| **Company** | `id`, `legal_name`, `dba`, `tax_id` (unique), `industry_code`, `formation_state`, `status`, contact, `employee_count` | `organization-flask` |
-| **TenantCompany** | `tenant_id`, `company_id`, `status` (`active`, `inactive`), `onboarded_via_proposal_id`, `created_at` | `organization-flask` |
-| **CompanyAgency** | `tenant_id`, `company_id`, `agency_id`, `status`, `since` | `organization-flask` |
-| **Branding** | `owner_type` (`platform`, `tenant`, `agency`, `company`, `vendor`), `owner_id`, `logo_url`, `favicon_url`, `colors`, `display_name` | Stored by whichever service owns the entity; resolved by `identity-go` (§7) |
+| **Tenant** | name, code, status (provisioning, active, suspended, closed), owner, subdomain, custom domain, settings | `tenant-go` |
+| **Agency** | name, code, doing-business-as name, tax ID, status, parent agency, licensed states, contact | `organization-flask` |
+| **Tenant ↔ Agency** | status, when and by whom it was assigned. Sub-agencies inherit it automatically. | `organization-flask` |
+| **Vendor** | name, code, kind (carrier or service provider), status, contact | `organization-flask` |
+| **Tenant ↔ Vendor** | status, when it was assigned | `organization-flask` |
+| **Company** | legal name, doing-business-as name, tax ID (unique), industry code, formation state, status, contact, employee count | `organization-flask` |
+| **Tenant ↔ Company** | status, the proposal it was onboarded through, created date | `organization-flask` |
+| **Company ↔ Agency** (within a tenant) | status, since | `organization-flask` |
+| **Branding** | owner (platform, tenant, agency, company or vendor), logo, favicon, colors, display name | Stored by whichever service owns the entity; resolved by `identity-go` (§8) |
 
 **Rules:**
 
-- **An agency's hierarchy can be any depth, but must never form a cycle.** A parent agency sees everything its sub-agencies own, at every level below it. Sub-agencies can't see their parent's data.
-- **Templates assigned to a parent agency can also be used by its sub-agencies.**
-- **A company can work with several agencies in a tenant** (several `CompanyAgency` rows), and with several tenants (several `TenantCompany` rows).
-- **An agency never sees what other agencies offer the company:** not their proposals, plans or enrollments.
-- **Only the company itself and the platform can see a company's activity across tenants.** A tenant or agency can't tell whether the company exists in another tenant.
+- **An agency's hierarchy can be any depth, but must never form a cycle.**
+- **A sub-agency inherits all its parent's tenant assignments.** Removing the parent from a tenant removes its sub-agencies from that tenant too.
+- **A parent agency sees everything its sub-agencies own**, at every level below it. Sub-agencies can't see their parent's data.
+- **Sub-agencies can use templates assigned to their parent.**
+- **A company can work with several agencies in a tenant, and with several tenants.**
+- **Agencies never see what other agencies offer the same company.**
+- **Only the company itself and the platform can see a company's activity across tenants.**
 
-### 3.2 People and access
+### 3.2 People
 
-| Entity | Key fields | Owner |
+| Entity | Key information | Owner |
 |---|---|---|
-| **User** | `id`, `email` (unique), `first_name`, `last_name`, `status`, `mfa_enabled` | `identity-go` |
-| **Membership** | `id`, `user_id`, `scope_type` (`platform`, `tenant`, `agency`, `company`, `vendor`, `employee`), `scope_id`, `roles[]`, `status`, `is_home` | `identity-go` |
-| **Permission** | A fixed list defined in code, for example `proposal:create` or `template:assign` | `authz-go` |
-| **Role** | `id`, `scope_type`, `tenant_id` (empty for predefined roles), `name`, `permissions[]`, `is_system` | `authz-go` |
-| **Grant** | `id`, `grantee` (a tenant, organization or user), `resource_type`, `resource_id` (optional), `actions[]`, `source_tenant_id`, `granted_by`, `expires_at` | `authz-go` |
-| **Employee** | `id`, `company_id`, `user_id` (optional), name, `dob`, `ssn` (encrypted), `gender`, `tobacco`, `state`, `hire_date`, `employment_status`, `pay_frequency`, `salary`, `eligibility_date`, `termination_date` | `member-flask` |
-| **Dependent** | `id`, `employee_id`, `relationship`, name, `dob`, `ssn` (encrypted), `tobacco` | `member-flask` |
+| **User** | email (unique), name, status, MFA settings | `identity-go` |
+| **Membership** | user, scope type and scope, status, whether it's the home membership | `identity-go` |
+| **Group** | scope, name, members | `authz-go` |
+| **Employee** | company, linked user (optional), name, date of birth, SSN, gender, tobacco use, state, hire date, employment status, pay frequency, salary, eligibility date, termination date | `member-flask` |
+| **Dependent** | employee, relationship, name, date of birth, SSN, tobacco use | `member-flask` |
 
-**Employees belong to the company, not to a tenant.** Each tenant linked to the company sees the same employee list. Plans and enrollments are still tenant-scoped (§8 Q3).
+**Rules:**
+
+- **One shared employee list per company.** Every tenant linked to the company works from the same list. Plans and enrollments stay separate per tenant.
+- **Which employees an agency or tenant can see is decided by permissions.** By default, an agency's roles only see employees who are eligible for or enrolled in its own plans. The company can widen that.
+- **Sensitive fields** (SSN, date of birth, salary) are **masked by default**. Seeing a full value needs a separate field-level permission, and every unmasked view is written to the audit log.
 
 ---
 
 ## 4. Products
 
-> **Provisional.** This section describes the concepts only. The entities and fields below are placeholders. The real product and database structure will be designed from the answers to §8 round 3, and later in the catalog stack ADR (T-054).
-
 ### 4.1 Catalog structure
 
-Everything in this table is platform-level and owned by `catalog-flask`.
+All of this is platform-level and owned by `catalog-flask`.
 
-| Entity | Key fields |
+- **Categories have exactly two levels: class → type.**
+- **Attributes are defined per class.** Every product in the class fills in values for the class's attribute definitions, so products can be compared like for like.
+- **One product covers all its variations.** Differences by age, state, tobacco use and so on are handled through eligibility rules and rate tables. There are no separate variant products.
+- **Coverage tiers** come from one platform list. Each product picks the tiers it offers.
+- **Add-ons are full products** with their own class, attributes, rates and rules. They can only be selected together with their parent product.
+- **Media** (documents, videos, links) can be attached to products.
+
+### 4.2 Pricing
+
+A product has one **pricing method**:
+
+| Method | How the cost is calculated |
 |---|---|
-| **ProductClass** | `id`, `name`, `order`, `status` |
-| **ProductType** | `id`, `class_id`, `name`, `short_name`, `status` |
-| **SpecificationDefinition** | `id`, `class_id`, `name`, `value_type` (`text`, `boolean`, `number`, `money`, `percent`), `order`, `status` |
-| **CoverageTier** | `id`, `code` (`employee`, `employee_spouse`, `employee_children`, `family`), `name`, `order` |
-| **RateBucket** | `id`, `name`, `description`, `display` (shown in proposal builder / builder preview / proposal preview), `status` |
-| **ProductGroup** | `id`, `name`, `short_name`, `selection` (`single_variant`), `status` |
-| **Product** | `id`, `class_id`, `type_id`, `group_id` (optional), `name`, `description` (rich text), `image_url`, `specifications[]` (definition + value), `links[]` (video, PDF, page), `eligibility` (§4.4), `allowed_tiers[]`, `include_premium_in_calc`, `status` |
-| **ProductAddon** | `parent_product_id`, `addon_product_id`, `default_included`, `status` |
-| **ProductRule** | `id`, `product_id`, `type`, `params{}`, `message` (§4.4) |
-| **VendorProduct** | `id`, `product_id`, `vendor_id`, `overrides{}`, `rates[]`, `effective_from`, `effective_to`, `status` |
-| **Rate** | One row per coverage tier, optionally per age band or state, with `buckets[]` (bucket + amount). `total` is the sum of the buckets. |
+| **Flat per tier** | A fixed amount for each coverage tier. |
+| **Age-banded** | An amount for each age band, by tier or per person. |
+| **Per unit of coverage** | An amount per unit of benefit (for example per $1,000). The total scales with the coverage amount chosen. |
+| **Percentage of salary** | A percentage of the employee's salary, optionally with a floor and a cap. |
 
-### 4.2 Override layers
+- **Rating factors** further divide any method. Examples: state, tobacco use, age band. The list of factors can grow over time without changing the model.
+- **A rate table** has one entry per combination of tier and rating factors that the product uses.
+- **Each entry is split into rate components** taken from the platform's global list. The entry's total is the sum of its components.
+- **Money is always an exact decimal,** never a float.
 
-A product passes through four layers. Each one may change only what the layer above it allows.
+### 4.3 Vendor products and rate versions
+
+- A **vendor product** combines a product with a vendor.
+- It holds **rate versions**. Each version is a complete rate table with an effective date range.
+- New rates are added as a new version. Old versions are kept.
+- Proposals and plans use the version that's valid for their effective dates.
+- **Vendor users maintain their own vendor products directly**, within their permissions. System admins can maintain every vendor product.
+
+### 4.4 Override layers and lock policies
 
 ```
 Product (platform defaults)
-  └─▶ VendorProduct   platform overrides, and sets the vendor's rates
-        └─▶ TemplateItem    tenant overrides
-              └─▶ ProposalItem    agency overrides: editable rate buckets, add-on selection
-                    └─▶ PlanProduct    frozen copy at acceptance; no more overrides
+  └─▶ Vendor Product   platform or vendor: overrides, and the rate versions
+        └─▶ Template Item    tenant overrides
+              └─▶ Proposal Item    agency overrides: editable rates, add-ons, display name, …
+                    └─▶ Plan Product    frozen copy at acceptance; no more overrides
 ```
 
-- **An override policy** controls this. For each overridable field (a specification, a rate bucket, add-ons, eligibility and so on) it records which layers can change it, and within what limits: `locked`, `editable`, or `editable within [min, max]` / `±%`.
-- **The platform sets the policy on the vendor product.** A tenant can tighten it for its own template, but never loosen it.
-- **Some rate buckets are always locked** below the platform, for example a platform-controlled portion.
-- **The effective value at any layer** is the base value with each allowed layer's overrides applied in order. Each layer stores only its own changes.
-- **Which fields are overridable, and the exact limits, will be settled while building catalog (T-052) and templates (T-055).**
+- **Every overridable thing has a lock policy:** each rate component, display name, description, add-on selection, attribute value and so on. The policy says which layers can change it, and within what limits: `locked`, `editable`, `editable within [min, max]`, or `editable within ±%`.
+- **Rate components** carry a **default lock policy** set by the platform. A vendor product can adjust it. A template can only **tighten** it, never loosen it.
+- **Each layer stores only its own changes.** The effective value is the base value with each allowed layer's changes applied in order.
+- **Exactly which fields are overridable, and their default limits,** will be decided while building the catalog (T-061) and templates (T-063).
 
-### 4.3 What each layer can change
+### 4.5 What each layer can change
 
 | Layer | Can change | Cannot change |
 |---|---|---|
-| Platform (vendor product) | Anything: details, specifications, eligibility, tiers, every rate bucket, add-ons, rules | — |
-| Tenant (template) | Fields and buckets the policy marks editable for tenants; which vendor products are in the template | Locked fields and buckets; the product's identity |
-| Agency (proposal) | Rate buckets the policy marks editable for agencies, within limits; which add-ons ship with each product | Which products are in the proposal (fixed by the template); details, specifications, locked buckets |
+| Platform or vendor (vendor product) | Anything the vendor product's permissions allow: details, attributes, eligibility, tiers, rate versions, component locks, add-ons, rules | — |
+| Tenant (template) | Which vendor products are in the template; fields and components the policy marks editable for tenants; it can tighten locks | Locked fields and components; the product's identity |
+| Agency (proposal) | **Which of the template's products to include (a subset)**; editable rate components within limits; which add-ons ship with each product; display name and other fields the policy allows | Adding products the template doesn't have; locked fields and components |
 | Company (acceptance) | Which of the proposal's products it accepts, subject to product rules | Rates, add-ons, details |
 
-### 4.4 Product rules
+### 4.6 Product rules (built-in rules + expressions)
 
-Each product carries its own rules. They're checked whenever a selection is made: when a tenant adds products to a template, when a company accepts a proposal, and when an employee or auto-enrollment makes elections.
+Product rules come in two kinds:
 
-| Rule type | Example | Checked at |
-|---|---|---|
-| `eligibility.age` | Employee or dependent must be 18–64 | enrollment |
-| `eligibility.state` | Available only in specific states | proposal, enrollment |
-| `eligibility.tobacco` | Separate tobacco and non-tobacco variants | enrollment |
-| `eligibility.industry` | Allowed or excluded industry codes | proposal, acceptance |
-| `group.single_variant` | Exactly one variant of a product group applies, chosen by eligibility | enrollment |
-| `addon.requires_parent` | An add-on can only be selected with its parent | proposal, acceptance, enrollment |
-| `selection.requires` | Product X requires product Y | acceptance, enrollment |
-| `selection.excludes` | Product X can't be combined with product Y | acceptance, enrollment |
-| `selection.one_of_class` | At most one or exactly one product per class | acceptance, enrollment |
-| `selection.min_participation` | At least N% of eligible employees must enroll | plan activation |
+**1. Built-in rules**, written in code and configured with values per product. They cover the common cases:
 
-New rule types get added as products need them. `catalog-flask` stores the rules and `calc-engine-cpp` evaluates them, so every service applies them the same way.
+| Built-in rule | Configured with |
+|---|---|
+| Age eligibility and age bands | minimum and maximum age; the band boundaries used for rating |
+| State availability | allowed or excluded states |
+| Tobacco use | whether tobacco and non-tobacco rates apply |
+| Industry eligibility | allowed or excluded industry codes |
+| Requires / excludes | the other product(s) |
+| One per class | at most one, or exactly one |
+| Add-on requires parent | (automatic for add-ons) |
+| Minimum participation | the percentage of eligible employees |
+
+**2. Expression rules**, written in one platform-wide expression language for anything the built-in rules don't cover. Examples:
+
+```
+employee.age >= 18 && employee.age <= 64
+employee.state in product.allowed_states
+selection.contains(product("X")) || !selection.contains(product("Y"))
+plan.participation_rate >= 0.25
+```
+
+**How the two combine:**
+
+- **An expression can override a built-in rule.** It replaces that rule's result for the product, for example a custom age condition instead of the standard age eligibility.
+- **Expressions can also add extra conditions** that apply alongside the built-in rules.
+- **Built-in rules are checked first.** For each one, if an expression overrides it, the expression's result is used instead. Then the extra expressions are checked.
+
+**When rules are checked:**
+
+- when a product is added to a template;
+- when an agency builds a proposal;
+- when a company accepts (its selection);
+- when an employee or auto-enrollment makes elections;
+- at plan activation.
+
+**Other points:**
+
+- **Every rule is evaluated in one place** (`calc-engine-cpp`), so every service gets the same answer.
+- **Rules are validated when they're saved** for syntax, allowed variables and type correctness. Each rule has a message to show when it fails.
+- **The same expression language is used for permission conditions** (§6).
+- **The language is chosen in an ADR** (T-002 / T-054). Common Expression Language (CEL) is the leading candidate: it is non-Turing-complete, safe to run, and has implementations in Go, C++, Python and Rust.
 
 ---
 
@@ -191,19 +244,20 @@ New rule types get added as products need them. `catalog-flask` stores the rules
 
 ### 5.1 Entities
 
-| Entity | Key fields | Owner |
+| Entity | Key information | Owner |
 |---|---|---|
-| **Template** | `id`, `tenant_id`, `name`, `status`, `effective_from`, `effective_to`, `documents[]` | `catalog-flask` |
-| **TemplateItem** | `template_id`, `vendor_product_id`, `overrides{}`, `policy_tightening{}`, `order` | `catalog-flask` |
-| **TemplateAssignment** | `template_id`, `tenant_id`, `agency_id`, `effective_from`, `effective_to`. Also usable by the agency's sub-agencies. | `catalog-flask` |
-| **Proposal** | `id`, `tenant_id`, `agency_id`, `company_id` (empty for a prospect), `prospect{}` (onboarding data), `template_id`, `template_snapshot`, `contribution_rules`, `plan_effective_date`, `expires_at`, `status`, `version`, `documents[]`, `renewal_of_plan_id` (optional) | `proposal-flask` |
-| **ProposalItem** | `proposal_id`, `template_item_ref`, `overrides{}` (rate buckets), `addon_ids[]`, `quoted_rates[]` | `proposal-flask` |
-| **Acceptance** | `proposal_id`, `accepted_item_ids[]`, `signed_by` (name, title, email, user), `signed_at`, `signature` | `proposal-flask` |
-| **Plan** | `id`, `tenant_id`, `company_id`, `agency_of_record_id`, `proposal_id`, `plan_year_start`, `plan_year_end`, `products_snapshot[]`, `contribution_rules`, `eligibility_rules`, `pay_frequencies[]`, `status`, `previous_plan_id` (for renewals) | `enrollment-flask` |
-| **EnrollmentWindow** | `plan_id`, `type` (`initial`, `open`, `special`), `opens_at`, `closes_at` | `enrollment-flask` |
-| **AutoEnrollmentPolicy** | `plan_id`, `enabled`, `budget_per_employee`, `max_budget_pct`, `include_dependents`, `product_priority[]` | `enrollment-flask` |
-| **Enrollment** | `id`, `tenant_id`, `plan_id`, `employee_id`, `status` (`pending`, `enrolled`, `waived`, `terminated`), `source` (`employee`, `company_admin`, `auto`), `elections[]`, `effective_date`, `termination_date`, `termination_reason`, `superseded_by` | `enrollment-flask` |
-| **Election** | `plan_product_id`, `resolved_variant_id` (for product groups), `coverage_tier`, `covered_dependent_ids[]`, `addon_ids[]`, `employee_cost_per_period`, `employer_cost_per_period` | `enrollment-flask` |
+| **Template** | tenant, name, status, effective dates, documents | `catalog-flask` |
+| **Template Item** | vendor product, tenant overrides, tightened locks, display order | `catalog-flask` |
+| **Template Assignment** | template, agency (and so its sub-agencies), effective dates | `catalog-flask` |
+| **Proposal** | tenant, agency, company (or prospect onboarding data), template and a copy of it, contribution rules, plan effective date, expiry, status, version, documents, the plan it renews (optional) | `proposal-flask` |
+| **Proposal Item** | the template item it came from, agency overrides (rates, display name, …), selected add-ons, quoted rates | `proposal-flask` |
+| **Acceptance** | the accepted items, the signer (name, title, email, user), signed date, signature | `proposal-flask` |
+| **Plan** | tenant, company, agency of record, proposal, plan year, copy of the accepted products, contribution rules, eligibility rules, pay frequencies, status, previous plan (for renewals) | `enrollment-flask` |
+| **Enrollment Window** | plan, kind (initial, open, or special for a life event), opens, closes, the employee it applies to (special windows only) | `enrollment-flask` |
+| **Life Event** | employee, kind, event date, reported date, status, evidence | `enrollment-flask` |
+| **Auto-enrollment Policy** | plan, enabled, budget per employee, maximum budget %, include dependents, product priority | `enrollment-flask` |
+| **Enrollment** | tenant, plan, employee, status, source (employee, company admin or auto), elections, effective date, termination, which enrollment it supersedes | `enrollment-flask` |
+| **Election** | plan product, coverage tier, coverage amount (for per-unit products), covered dependents, add-ons, employee and employer cost per pay period | `enrollment-flask` |
 
 ### 5.2 Entity relationship diagram
 
@@ -222,18 +276,23 @@ erDiagram
     EMPLOYEE ||--o{ DEPENDENT : has
 
     USER ||--o{ MEMBERSHIP : has
-    MEMBERSHIP }o--o{ ROLE : "holds"
+    USER }o--o{ GROUP : "member of"
+    MEMBERSHIP }o--o{ ROLE : holds
+    ROLE ||--o{ PERMISSION_RULE : contains
+    GROUP ||--o{ PERMISSION_RULE : has
+    USER ||--o{ PERMISSION_RULE : has
     EMPLOYEE |o--o| USER : "may log in as"
 
     PRODUCT_CLASS ||--o{ PRODUCT_TYPE : contains
-    PRODUCT_CLASS ||--o{ SPECIFICATION_DEFINITION : defines
-    PRODUCT_CLASS ||--o{ PRODUCT : categorises
-    PRODUCT_GROUP |o--o{ PRODUCT : "variants of"
-    PRODUCT ||--o{ PRODUCT_ADDON : "parent of"
+    PRODUCT_CLASS ||--o{ ATTRIBUTE_DEFINITION : defines
+    PRODUCT_TYPE ||--o{ PRODUCT : categorises
+    PRODUCT ||--o{ PRODUCT : "add-on of"
     PRODUCT ||--o{ PRODUCT_RULE : has
     PRODUCT ||--o{ VENDOR_PRODUCT : "specialised as"
     VENDOR ||--o{ VENDOR_PRODUCT : provides
-    VENDOR_PRODUCT ||--o{ RATE : "priced by"
+    VENDOR_PRODUCT ||--o{ RATE_VERSION : "priced by"
+    RATE_VERSION ||--o{ RATE_ENTRY : contains
+    RATE_COMPONENT ||--o{ RATE_ENTRY : "portion of"
 
     TENANT ||--o{ TEMPLATE : owns
     TEMPLATE ||--o{ TEMPLATE_ITEM : contains
@@ -247,24 +306,28 @@ erDiagram
     PROPOSAL ||--o{ PROPOSAL_ITEM : contains
     PROPOSAL ||--o| ACCEPTANCE : "signed via"
     PROPOSAL |o--o| PLAN : "accepted into"
-    PLAN |o--o| PLAN : "renews"
+    PLAN |o--o| PLAN : renews
     COMPANY ||--o{ PLAN : has
     PLAN ||--o{ ENROLLMENT_WINDOW : has
+    EMPLOYEE ||--o{ LIFE_EVENT : reports
+    LIFE_EVENT |o--o| ENROLLMENT_WINDOW : opens
     PLAN ||--o| AUTO_ENROLLMENT_POLICY : has
     PLAN ||--o{ ENROLLMENT : "enrolled in"
     EMPLOYEE ||--o{ ENROLLMENT : makes
     ENROLLMENT ||--o{ ELECTION : contains
+
+    APPROVAL }o--|| USER : "requested by"
 ```
 
 ### 5.3 Business flow
 
 ```mermaid
 flowchart TD
-    A[Platform: Product with rules] --> B[Platform: Vendor Product, overrides + bucketed rates]
+    A[Platform: Product with rules] --> B[Platform or Vendor: Vendor Product + rate versions]
     B --> C[Platform: assign Vendor to Tenant]
     C --> D[Tenant: Template from Vendor Products, tenant overrides]
     D --> E[Tenant: assign Template to Agency]
-    E --> F[Agency or sub-agency: Proposal, agency overrides + add-ons]
+    E --> F[Agency or sub-agency: Proposal from a subset, agency overrides]
     F --> G{Company onboarded?}
     G -- no --> G1[Proposal collects prospect data]
     G -- yes --> H
@@ -272,12 +335,17 @@ flowchart TD
     H --> I{Company reviews}
     I -- revision --> F
     I -- reject --> X[Rejected]
-    I -- accept a selection, product rules pass --> J[Signed]
-    J --> J1[Prospect? create Company + TenantCompany + CompanyAgency]
-    J1 --> K[Plan created, agency of record fixed]
-    K --> L[Auto-enrollment runs once setup is complete]
-    K --> M[Employees self-enroll or change elections]
-    N[New employee added] --> L
+    I -- accept a selection, rules pass --> J[Signed]
+    J --> J1{Prospect?}
+    J1 -- new tax ID --> J2[Create Company + links]
+    J1 -- tax ID already exists --> J3[Company confirms, platform admin approves, link]
+    J1 -- existing company --> K
+    J2 --> K[Plan created, agency of record fixed]
+    J3 --> K
+    K --> L[Auto-enrollment once setup is complete]
+    N[New or newly eligible employee] --> L
+    K --> M[Employees self-enroll]
+    Q[Life event] --> M
     L --> O[Enrollments]
     M --> O
     O -.-> P[Billing - later]
@@ -288,17 +356,21 @@ flowchart TD
 ### 5.4 Proposals
 
 - **Who creates them:** an agency or sub-agency, from a template assigned to it or to a parent agency, in the acting tenant.
-- **Products are fixed by the template.** The agency adjusts only the rate buckets marked editable for agencies (within limits) and chooses which add-ons ship with each product.
+- **Products:** the agency picks a **subset of the template's products** and can't add others.
+- **Agency overrides:** within the lock policy, the agency can change editable rate components, which add-ons ship with each product, display names and other fields the policy allows.
 - **Prospects:**
-  - If the company isn't onboarded yet, the proposal collects its onboarding data (legal details, contacts, census basics).
-  - The proposal goes to the prospect's contact. They review it and sign through a secure link, and become the company's first admin.
-  - When it's accepted, the company record and its tenant and agency links are created from that data.
+  - The proposal collects the company's onboarding data.
+  - The prospect's contact reviews and signs through a secure link, and becomes the company's first admin.
+  - If the tax ID matches an existing company, the company must confirm it's the same company **and a platform admin must approve** the link (§7). The agency and tenant are never told the company already existed.
 - **Acceptance:**
   - The company chooses which of the proposal's products to accept.
-  - Product rules (§4.4) must pass.
+  - Product rules must pass.
   - The acceptance is signed, and it creates a plan whose **agency of record** is the proposing agency.
-- **Withdrawal after signing:** the only way a plan leaves its agency of record. The plan is cancelled, and the company can then accept another agency's proposal for those products (§8 Q1).
-- **Other agencies can still propose.** A company with a plan from one agency can receive and accept proposals and plans from others. Each agency sees only its own.
+- **Withdrawal after signing:**
+  - Allowed only for users who hold the `proposal.withdraw_signed` permission. That can be any of the company, the agency or the tenant, depending on their agreement.
+  - It can carry conditions, for example "only before the plan year starts".
+  - It cancels the plan. What happens to existing enrollments is decided in §11 Q1.
+- **Other agencies can still propose to the company.** Each agency sees only its own proposals and plans.
 
 **Proposal lifecycle:**
 - `draft` → `sent` → `viewed` → `accepted` (signed) or `rejected`
@@ -309,22 +381,27 @@ flowchart TD
 ### 5.5 Plans and renewals
 
 - A plan is a **frozen copy** of the accepted products, with each layer's overrides already applied, plus the rates, add-ons, rules and contribution terms.
+- **A company can have several active plans in the same product class**, for example from different agencies. Whether an employee can hold products from more than one of them is decided by the **products' own rules**.
 - **There are two ways to start the next plan year:**
-  - **Renew:** copy the plan into a new plan year with `previous_plan_id` set. Rates can be updated, but only within the override policy.
-  - **New proposal:** an agency proposes again, with `renewal_of_plan_id` set.
+  - **Renew** the plan into a new plan year, with rate changes allowed within the lock policy.
+  - Accept a **new proposal** that renews the plan.
 
 **Plan lifecycle:**
-- `pending` → `active` (on the plan year start date) → `ended`
+- `pending` → `active` → `ended`
 - `pending` or `active` → `cancelled`
 
 ### 5.6 Enrollment and auto-enrollment
 
-- **When auto-enrollment runs:**
-  - as soon as the plan is fully set up: active or pending, with an auto-enrollment policy, at least one eligible employee and an open window;
-  - again for each **new or newly eligible employee**.
-- **Who it enrolls:** only employees who don't already have an election they made themselves. `calc-engine-cpp` chooses products and tiers within the budget, the product priority and the product rules.
-- **Employees can change their selection,** including one made by auto-enrollment. A change creates a new enrollment that supersedes the previous one. When changes are allowed is decided in §8 Q5.
-- **Product groups:** the variant that applies (age, state, tobacco) is worked out when the election is made, and again when eligibility facts change.
+- **Auto-enrollment runs:**
+  - as soon as a plan's setup is complete;
+  - for every new or newly eligible employee.
+- **Who auto-enrollment enrolls:** only employees with no election they made themselves. `calc-engine-cpp` chooses products, tiers and coverage amounts within the budget, the product priority and the product rules.
+- **When employees can change elections,** including ones made by auto-enrollment:
+  - while an **initial or open enrollment window** is open;
+  - after a **qualifying life event**, which opens a **special window** just for that employee.
+
+  Each change creates a new enrollment that supersedes the previous one.
+- **Rating factors are worked out when the election is made,** and again when the employee's facts change (age band, state, tobacco use).
 
 **Enrollment lifecycle:**
 - `pending` → `enrolled` or `waived`
@@ -338,34 +415,54 @@ flowchart TD
 | `tenant.created` | tenant | identity, organization, catalog, notification |
 | `agency.assigned_to_tenant`, `vendor.assigned_to_tenant` | organization | catalog, identity |
 | `company.created`, `company.linked_to_tenant`, `company.agency_linked` | organization | member, enrollment, identity |
-| `vendor_product.updated` | catalog | (templates are re-validated) |
+| `vendor_product.rates_published` | catalog | proposal, notification |
 | `template.assigned` | catalog | proposal, notification |
-| `proposal.sent`, `proposal.accepted`, `proposal.rejected`, `proposal.withdrawn_after_signing` | proposal | notification, organization (prospect onboarding), enrollment |
+| `proposal.sent`, `proposal.accepted`, `proposal.rejected`, `proposal.withdrawn_after_signing` | proposal | notification, organization, enrollment |
+| `approval.requested`, `approval.decided` | the service asking for approval | notification, the requesting service |
 | `plan.created`, `plan.activated`, `plan.cancelled`, `plan.renewed` | enrollment | notification, billing (later) |
-| `employee.created`, `employee.eligibility_changed`, `employee.terminated` | member | enrollment (auto-enrollment trigger), identity |
+| `employee.created`, `employee.eligibility_changed`, `employee.terminated` | member | enrollment, identity |
+| `life_event.approved` | enrollment | notification |
 | `enrollment.completed`, `enrollment.changed`, `enrollment.terminated` | enrollment | notification, billing (later), file-exchange (later) |
 
 ---
 
-## 6. Roles and visibility
+## 6. Permissions
 
-### 6.1 One user, many memberships
+`authz-go` owns permissions. The aim is a flexible model that tenants can tailor to their agreements, without code changes.
 
-A person has **one user account** and one or more memberships. Exactly one membership is marked `is_home`; it decides branding.
+### 6.1 The building blocks
 
-| Person | Memberships |
+| Concept | Meaning |
 |---|---|
-| System admin | `platform` → `system_admin` |
-| Tenant owner | `tenant:T1` → `owner` (home) |
-| Agency associate | `agency:A1` → `agency_associate` (home). Works in every tenant A1 is assigned to. |
-| Parent agency admin | `agency:A0` → `agency_admin` (home). Also sees A0's sub-agencies. |
-| Company HR | `company:C1` → `company_admin` (home). Sees C1 in every tenant it's linked to. |
-| Employee | `employee:E1` → `employee` (home) |
-| Vendor associate | `vendor:V1` → `vendor_associate` (home) |
+| **Resource type** | A business object, such as `company`, `employee`, `proposal`, `template` or `vendor_product`. |
+| **Action** | What is done to it. The standard actions are `read`, `create`, `update`, `delete` and `manage`. Business actions are added per resource, for example `proposal.send`, `proposal.withdraw_signed` or `template.assign`. |
+| **Subject** | Who a rule applies to: a **user**, a **group** or a **role**. |
+| **Effect** | `allow` or `deny`. |
+| **Scope** | Which resources the rule covers: `all` in the acting context, `own` (the subject's own organization), `own_and_descendants` (for example a parent agency and its sub-agencies), or `specific` (a list of resource IDs). |
+| **Condition** | An optional expression in the platform expression language (§4.6), for example `plan.start_date > now()` or `employee.company_id in subject.company_ids`. |
+| **Field rule** | An optional restriction on individual fields: `hidden`, `masked` or `read_only`. For example, SSN is masked unless the subject has `employee.ssn.read`. |
+| **Priority** | Breaks ties between rules at the same level. |
+| **Tenant modules** | Each tenant switches whole resource areas on or off. A rule for a module that's switched off has no effect. |
 
-### 6.2 Roles
+### 6.2 How a decision is made
 
-- **Predefined roles** are available in every tenant:
+1. Collect the rules that match the subject's user, groups and roles, the resource type and the action, within the acting context.
+2. **Deny wins.** An applicable `deny` beats any `allow`.
+3. Otherwise **the more specific subject wins:** a user rule beats a group rule, which beats a role rule. Within the same level, the higher priority wins.
+4. Evaluate conditions against the request and the resource.
+5. Return **allow or deny**, together with:
+   - the **scope filter** (the allowed and denied sets), so services can filter lists in the database;
+   - the **field rules**, so services can mask or hide fields.
+
+**Implementation rules:**
+
+- **Scope sets are typed ID sets, never string matching.**
+- **Every rule change is audited.**
+- **Decisions are cached per user and context,** and the cache is invalidated by rule-change events.
+
+### 6.3 Roles and groups
+
+- **Predefined roles** in every tenant:
 
   | Scope | Roles |
   |---|---|
@@ -376,43 +473,60 @@ A person has **one user account** and one or more memberships. Exactly one membe
   | vendor | `vendor_admin`, `vendor_associate` |
   | employee | `employee` |
 
-- **Custom roles (first version):**
-  - tenant owners and admins can create roles for the tenant, agency, company and vendor scopes inside their tenant;
-  - a custom role is built from the fixed permission list;
-  - it can never include a permission the creator doesn't have.
+- **Custom roles** are available in the first version:
+  - tenant owners and admins can create them for any scope inside their tenant;
+  - a custom role can never grant more than its creator has.
+- **Groups** let a set of users share rules. For example, "proposal reviewers" at an agency.
+- **Users can carry direct rules** for exceptions.
 
-### 6.3 Who can see what
+### 6.4 Who can see what (default roles)
 
-| Scope | Can see |
+These are the defaults. Tenants can change them with custom roles and rules.
+
+| Scope | Can see by default |
 |---|---|
 | **Platform** | Everything, across all tenants. |
-| **Tenant** | Everything inside the tenant: assigned agencies and vendors, linked companies and their employees, templates, and every agency's proposals, plans and enrollments in the tenant. Nothing from other tenants, including whether a company is linked elsewhere. |
-| **Agency** | Within the acting tenant, and only if the agency is assigned to it: companies it works with, templates assigned to it or its parents, and **its own** proposals, plans and enrollments, plus those of its sub-agencies at any depth. Never another agency's offers to the same company. Access to employee data is decided in §8 Q2. |
-| **Company** | Its own profile, every proposal it received, its plans, employees and enrollments, **across all tenants it's linked to**. It switches the acting tenant to work in each one. |
+| **Tenant** | Everything inside the tenant: assigned agencies and vendors, linked companies and their employees, templates, and all proposals, plans and enrollments. Nothing from other tenants. |
+| **Agency** | Within the acting tenant: companies it works with; templates assigned to it or its parents; its own and its sub-agencies' proposals, plans and enrollments; employees eligible for or enrolled in its own plans. Never another agency's offers. |
+| **Company** | Its own profile, every proposal it received, its plans, employees and enrollments, **across all tenants it's linked to**. |
 | **Employee** | Their own profile and dependents, the plans offered to them and their own enrollments, across tenants. |
-| **Vendor** | Its own vendor products. Enrollment data for its products comes later. |
+| **Vendor** | Its own vendor products, which it can edit. Enrollment data for its products comes later. |
 
-### 6.4 Cross-tenant access
+### 6.5 Cross-tenant access
 
 - **Through an assignment or link.**
   - An agency or vendor assigned to several tenants can work in each of them.
   - A company linked to several tenants can see all its links.
-  - In both cases the user switches the acting tenant explicitly, and each tenant's data stays separate.
-- **Through an explicit grant.**
-  - A tenant shares a specific resource or resource type with another tenant, organization or user.
-  - A grant always names the resource type, the actions allowed and the source tenant.
-  - Grants are created only by the source tenant's owner or admin, or by the platform.
-  - `authz-go` checks them, and every cross-tenant read is written to the audit log.
-- **Tenants and agencies are never told** that a company, employee or proposal exists in another tenant. Duplicate checks, such as matching a tax ID during prospect onboarding, must not reveal this (§8 Q6).
+  - The user switches the acting tenant explicitly, and each tenant's data stays separate.
+- **Through an explicit grant.** A permission rule whose subject is in another tenant.
+  - It can only be created by the source tenant's owner or admin, or by the platform.
+  - Every cross-tenant read is audited.
+- **Tenants and agencies are never told** that a company, employee or proposal exists in another tenant.
 
 ---
 
-## 7. Contexts and branding
+## 7. Approvals
+
+Some actions are too sensitive to take effect straight away. They create an **approval request**, which a **platform admin** must approve first. Approvals are owned by `approval-go`.
+
+| Action | Requested by | Approved by |
+|---|---|---|
+| Linking a prospect to an existing company (tax ID match) | Company signer, after confirming | Platform admin |
+| Merging duplicate companies, agencies or vendors | Anyone with the permission | Platform admin |
+| *More will be added as they come up* | | |
+
+- An approval request records the action type, the target, the data it carries, who requested it, the status (`pending`, `approved`, `rejected`, `expired`), the decision and the reason.
+- The requesting service waits for `approval.decided` before applying the change.
+- **Which actions need approval is configured, not hard-coded,** so more can be added later.
+
+---
+
+## 8. Contexts and branding
 
 | Context | Example value | Used for |
 |---|---|---|
 | **Home** | `agency:A1` | Branding, the user's default navigation |
-| **Acting** | `tenant:T2`, `agency:A1` | Authorization checks and the database tenant filter (`app.tenant_id`) |
+| **Acting** | `tenant:T2`, `agency:A1` | Authorization checks and data isolation |
 
 **A user's branding never changes when they switch the acting tenant.**
 
@@ -429,85 +543,108 @@ Start from the home membership and use the first match:
 | Tenant | tenant → platform default |
 | Platform | platform default |
 
-`identity-go` exposes `GET /me/context`. It returns the user, their memberships, the current home and acting contexts, and the **resolved branding**. The shell calls it on load.
+`identity-go` exposes `GET /me/context`. It returns the user, their memberships, the current contexts and the **resolved branding**.
 
 **Before login,** branding comes from the host: custom domain or subdomain → tenant → platform default.
 
 ---
 
-## 8. Open questions
+## 9. Modeling rules
 
-### Round 1 — answered
+1. **Every record has an explicit isolation key.**
+   - Tenant-scoped records (templates, proposals, plans, enrollments, link records) carry the tenant.
+   - Company-owned records (employees, dependents) carry the company, and a tenant can read them only while its link to the company is active.
+   - Platform registries are written only by the platform, or by a vendor for its own vendor products.
+2. **Copy data at each hand-off.**
+   - A proposal stores a copy of its template and the effective rates when it's sent.
+   - A plan stores a copy of the accepted items.
+   - Later changes never alter something already sent or accepted.
+3. **Store overrides as changes only.** Each layer stores only what it changed, and the effective value is computed. Lock policies are checked on every write.
+4. **Money is always an exact decimal.** A rate's total is always the sum of its components.
+5. **Soft delete only.** History is kept, and deleting an organization revokes its memberships and rules.
+6. **Encrypt sensitive personal data at rest.** It's masked by default and never logged.
+7. **IDs are UUIDv7.**
 
-| # | Question | Decision |
+---
+
+## 10. Decisions so far
+
+### Round 1
+
+| # | Topic | Decision |
 |---|---|---|
 | 1 | Agency hierarchy | Parents see their sub-agencies' companies and proposals. Sub-agencies can use their parents' templates. |
-| 2 | Company and agency | A company can work with several agencies. A signed proposal ties that plan to its agency of record unless it is withdrawn after signing. Agencies never see each other's offers. |
-| 3 | A company in several tenants | Allowed. Only the company and the platform see the cross-tenant picture. |
-| 4 | Who maintains vendor products | The platform owns products and vendor products. Overrides are layered: vendor product (platform) → template (tenant) → proposal (agency). Some rate portions are locked. Details are settled while building. |
-| 5 | Proposal scope | Agencies can't change products, but can change editable rate portions and the add-ons. Companies accept a selection, subject to product rules. |
+| 2 | Company and agency | A company can work with several agencies. A signed proposal fixes that plan's agency of record. Agencies never see each other's offers. |
+| 3 | A company in several tenants | Allowed. Only the company and the platform see across tenants. |
+| 4 | Product overrides | Layered: vendor product → template → proposal. Some portions are locked. Details are settled while building. |
+| 5 | Proposal scope | Agencies change editable rate portions and add-ons. Companies accept a selection, subject to product rules. |
 | 6 | Prospects | The proposal collects onboarding data. Acceptance creates the company. |
 | 7 | Renewals | Both: renew the plan, or start a new proposal. |
-| 8 | Auto-enrollment | Runs as soon as setup is complete, and for each new employee. Employees can change the selection. |
+| 8 | Auto-enrollment | Runs once setup is complete, and for each new employee. Employees can change the result. |
 | 9 | Vendor users | Yes, in the first version. |
 | 10 | Custom roles | Yes, in the first version. |
 
-### Round 2 — open
+### Round 2
 
-1. **Withdrawal after signing.** Who can do it: the company, the agency, the tenant? Is there a deadline (for example, before the plan year starts)? What happens to enrollments that already exist?
-2. **Agency access to employees.** Does an agency see the company's full employee list, or only employees eligible for or enrolled in its own plans? What about sensitive fields like SSN and salary?
-3. **One employee list across tenants.** Is the company's employee list shared by every tenant it's linked to (current draft), or does each tenant keep its own copy?
-4. **Products in a proposal.** Does a proposal always contain every product in the template, or can the agency leave some out (without changing them)?
-5. **When employees can change elections.** At any time, only during an enrollment window, or also after a qualifying life event?
-6. **Prospect tax ID matches an existing company.** Should the system link to the existing company silently when it's accepted (after the company confirms), without telling the agency or tenant that the company already exists elsewhere?
-7. **Sub-agencies and tenants.** Is a sub-agency automatically assigned to the same tenants as its parent, or assigned separately?
-8. **Several plans in the same product class.** Can a company hold active plans with the same class (for example two plans in the same class from different agencies) in the same tenant and period? If yes, which rule stops an employee enrolling in both?
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Withdrawal after signing | Controlled by a permission, depending on the parties' agreement. |
+| 2 | Agency access to employees | Controlled by permissions. Sensitive fields need field-level permissions and are audited. |
+| 3 | Employee list across tenants | One shared list per company. |
+| 4 | Products in a proposal | The agency picks a subset of the template's products, and can change rates, add-ons, names and so on within the lock policy. |
+| 5 | When employees can change elections | During enrollment windows, and after a qualifying life event. |
+| 6 | Prospect tax ID matches | The company confirms, then a platform admin approves. Sensitive actions like this need platform approval. |
+| 7 | Sub-agencies and tenants | They inherit their parent's tenants. |
+| 8 | Plans in the same class | Allowed. Product rules decide whether an employee can hold both. |
 
----
+### Round 3 — product structure
 
-## 9. Modeling rules
-
-1. **Every row has an explicit isolation key.**
-   - Tenant-scoped rows (templates, proposals, plans, enrollments, link rows) carry `tenant_id`, enforced by Postgres row-level security.
-   - Company-owned rows (employees, dependents) carry `company_id`. They're readable by a tenant only while an active `TenantCompany` link exists.
-   - Platform registries (agencies, vendors, companies, products) carry neither and are only writable by the platform.
-2. **Copy data at each hand-off.**
-   - A proposal stores a copy of its template and its effective rates when it's sent.
-   - A plan stores a copy of the accepted items.
-   - Later catalog or template changes never alter something already sent or accepted.
-3. **Store overrides as changes only.** Each layer stores only what it changed, and the effective value is computed. The override policy is checked on every write.
-4. **Money uses `Decimal` and `NUMERIC(…)`, never floats.**
-   - A rate's total is always the sum of its buckets.
-   - Rates store their currency and billing period.
-5. **Soft delete only.** Deleting an organization deactivates it and its memberships and revokes its grants. History is kept.
-6. **Encrypt sensitive personal data at rest.** SSNs and dates of birth are encrypted at the field level, masked in API responses by default, and never logged.
-7. **IDs are UUIDv7.** They sort by creation time.
+| # | Topic | Decision |
+|---|---|---|
+| 9 | Categories | Fixed two levels: class → type. |
+| 10 | Attributes | Defined per class. |
+| 11 | Variants | One product, with rate tables and eligibility rules. |
+| 12 | Pricing | Flat per tier, age-banded, per unit of coverage, percentage of salary, plus extensible rating factors such as tobacco use. |
+| 13 | Rate components | One global platform list. Each component has a default lock that a vendor product can adjust and a tenant can only tighten. |
+| 14 | Coverage tiers | One platform list; each product picks its tiers. |
+| 15 | Add-ons | Full products, attached to a parent. |
+| 16 | Rate changes | Effective-dated versions, with history kept. |
+| 17 | Product rules | Both: built-in rules in code (age bands, states, tobacco use, …), plus expressions that can override them or add extra conditions. |
+| 18 | Catalog maintenance | Vendors edit their own vendor products directly. |
 
 ---
 
-## 10. Request walkthroughs
+## 11. Open questions
 
-### 10.1 An agency associate lists their companies
+1. **Withdrawal after signing and existing enrollments.** When a signed proposal is withdrawn, are existing enrollments terminated immediately, at the end of the current pay period, or on a date chosen when withdrawing?
+2. **Vendor edits to live rates.** A vendor can edit its own vendor products directly. Should an edit to a rate version already used by a sent proposal or an active plan be blocked (forcing a new version), or allowed? Copies protect sent proposals and plans either way.
+3. **Writing expressions.** Should admins write raw expressions, or build them in a visual builder (with raw editing for advanced users)?
+
+---
+
+## 12. Request walkthroughs
+
+### 12.1 An agency associate lists their companies
 
 1. The user logs in at `t1.example.com`. Home context `agency:A1`; acting context `tenant:T1, agency:A1`.
-2. They call `GET /companies`. The gateway verifies the JWT, checks the membership in `agency:A1`, and checks A1 is assigned to T1.
-3. `organization-flask` returns companies with an active `CompanyAgency` row for T1 and agency A1 **or any of A1's sub-agencies**.
-4. The results show nothing about other agencies working with these companies, or other tenants. Branding: A1.
+2. They call `GET /companies`. The gateway verifies the token. `authz-go` allows `company.read` with scope `own_and_descendants` and returns the scope filter.
+3. `organization-flask` returns companies that work with A1 or its sub-agencies in T1.
+4. The results show nothing about other agencies or other tenants. Branding: A1.
 
-### 10.2 A company reviews two agencies' proposals
+### 12.2 A company reviews two agencies' proposals
 
 1. Company C1 works with A1 and A2 in T1. C1's admin sees both agencies' proposals.
-2. They accept A1's proposal, selecting only some of its products. Product rules pass, and a plan is created with A1 as agency of record.
-3. A2 can still send C1 proposals for other products. A2 never sees A1's proposal or plan.
+2. They accept a selection from A1's proposal. Product rules pass, and a plan is created with A1 as agency of record.
+3. A2 can still propose to C1. A2 never sees A1's proposal or plan. Product rules decide whether an employee can also enroll in A2's plan.
 
-### 10.3 A prospect is onboarded through a proposal
+### 12.3 A prospect that already exists elsewhere
 
-1. A1 creates a proposal for a prospect, filling in its legal details, tax ID and a contact email.
-2. The contact gets a secure link, reviews the proposal, and signs it.
-3. Acceptance creates the `Company`, `TenantCompany` and `CompanyAgency` records, invites the contact as `company_admin`, and creates the plan.
+1. A1 sends a proposal to a prospect. The tax ID matches an existing company.
+2. At signing, the signer is asked to confirm it's the same company. An approval request goes to a platform admin.
+3. Once it's approved, T1 and A1 are linked to the existing company and the plan is created. A1 and T1 are never told the company already existed.
 
-### 10.4 A new employee is auto-enrolled, then changes the selection
+### 12.4 A new employee is auto-enrolled, then has a life event
 
 1. HR adds employee E9. `member-flask` publishes `employee.created`.
-2. `enrollment-flask` finds C1's active plan with an auto-enrollment policy and an open window. `calc-engine-cpp` chooses products and tiers within the budget and the product rules. An enrollment is created with `source = auto`.
-3. E9 logs in (branding: C1 → T1), changes to a different coverage tier, and a new enrollment supersedes the auto one.
+2. `enrollment-flask` finds C1's plan with an auto-enrollment policy. `calc-engine-cpp` chooses products within the budget and the rules, and an enrollment is created with `source = auto`.
+3. Months later E9 marries and reports the life event. Once it's approved, a special window opens just for E9. E9 changes to a tier that covers a spouse, and the new enrollment supersedes the old one.

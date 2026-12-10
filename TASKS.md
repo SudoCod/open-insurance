@@ -4,7 +4,9 @@ Work through these one at a time, in order. Each task ends with a review before 
 
 **Status:** `[ ]` to do · `[~]` in progress · `[x]` done
 
-The order follows the business flow in [docs/domain/core-model.md](docs/domain/core-model.md): tenants → organizations → employees → products → templates → proposals → plans → enrollment. Billing comes after these are finished.
+The order follows the business flow in [docs/domain/core-model.md](docs/domain/core-model.md): organizations → platform → employees → products → templates → proposals → plans → enrollment. Billing comes after these are finished.
+
+**Database structures are designed per service, in its stack ADR.** We discuss each one before it's built; the domain model is conceptual only.
 
 ---
 
@@ -14,12 +16,13 @@ The order follows the business flow in [docs/domain/core-model.md](docs/domain/c
 
 Each one must cover:
 
-- **Database:** engine and why; one database or schema per service; tenant isolation approach (RLS or other); expected data volume.
+- **Database:** engine and why; the schema design (discussed and agreed first); tenant and company isolation; expected data volume.
 - **Framework and main libraries:** HTTP and gRPC framework, ORM or database driver, validation.
 - **Migrations:** the tool, and how migrations run on deploy.
 - **Messaging:** the events it publishes and consumes, and the client library.
 - **Workflows:** whether it runs Temporal workers, and for what.
 - **Caching:** whether it needs Redis, what it caches, and how entries are invalidated.
+- **Authorization:** the resource types and actions it registers, and how it applies scope filters and field rules.
 - **Testing:** unit, integration (with a real database) and contract tests.
 - **Observability:** logging, tracing and metrics libraries.
 - **Security:** sensitive fields, encryption, secrets.
@@ -30,10 +33,12 @@ Each one must cover:
 
 ### [~] T-001 · Core domain model
 
-Draft v2 written: [docs/domain/core-model.md](docs/domain/core-model.md).
+Draft v3 written: [docs/domain/core-model.md](docs/domain/core-model.md).
 
-- [x] Round 1 open questions answered
-- [ ] Answer the round 2 open questions in §8
+- [x] Round 1 questions answered
+- [x] Round 2 questions answered (organizations and access)
+- [x] Round 3 questions answered (product structure)
+- [ ] Answer the remaining open questions in §11
 - [ ] Review the draft and mark the status *Agreed*
 
 ### [ ] T-002 · Cross-cutting stack decisions
@@ -44,7 +49,8 @@ Draft v2 written: [docs/domain/core-model.md](docs/domain/core-model.md).
   - **Message broker:** NATS JetStream, RabbitMQ or Kafka
   - **Workflow engine:** Temporal or an alternative
   - **Identity provider:** Keycloak, Zitadel or build our own
-  - **Authorization engine:** OpenFGA, SpiceDB or build our own
+  - **Authorization:** build our own rule engine (core-model §6) or use OpenFGA / SpiceDB / Cerbos underneath
+  - **Expression language** for product rules and permission conditions (CEL or an alternative), used the same way in Go, C++ and Python
   - **Default database:** PostgreSQL version, one database per service
   - **Object storage, secrets management and observability stack**
   - **ID format:** UUIDv7
@@ -61,18 +67,20 @@ Draft v2 written: [docs/domain/core-model.md](docs/domain/core-model.md).
 
 ### [ ] T-005 · `libs/python` — request context
 
-Parse the user, home context and acting context from headers into a typed object. Reject requests that don't have them.
+Parse the user, home context, acting context and authorization result (scope filters, field rules) from headers into a typed object. Reject requests that don't have them.
 
-### [ ] T-006 · `libs/python` — database, RLS and base model
+### [ ] T-006 · `libs/python` — database, isolation and base model
 
-- Set `SET LOCAL app.tenant_id` for each transaction.
-- Base model with UUIDv7 `id`, `tenant_id`, timestamps and soft delete.
+- Tenant isolation through row-level security, and company isolation for company-owned records.
+- Base model with UUIDv7 `id`, timestamps and soft delete.
 
 **Done when:** a test shows a query with no tenant set returns nothing.
 
 ### [ ] T-007 · `libs/python` — API conventions
 
-Error format, pagination, filtering, structured logging, `Decimal` money type, and the outbox pattern.
+- Error format, pagination and filtering.
+- Applying scope filters and field rules (masking, hiding).
+- Structured logging, an exact-decimal money type, and the outbox pattern.
 
 ---
 
@@ -82,17 +90,17 @@ Agencies, vendors and companies are platform-level registries, linked to tenants
 
 Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 
-- [ ] **T-008** Stack ADR
+- [ ] **T-008** Stack ADR, including the schema discussion
 - [ ] **T-009** Service skeleton: app factory, config, `/health`, Dockerfile
-- [ ] **T-010** Migrations and isolation policies: tenant RLS for link rows, platform-only writes for registries
+- [ ] **T-010** Migrations and isolation policies
 - [ ] **T-011** Agencies: CRUD, hierarchy of any depth with cycle protection, and a query for all sub-agencies below an agency
-- [ ] **T-012** Tenant ↔ agency assignment
+- [ ] **T-012** Tenant ↔ agency assignment, inherited by sub-agencies (and removed with the parent)
 - [ ] **T-013** Vendors: CRUD, plus tenant ↔ vendor assignment
 - [ ] **T-014** Companies: platform registry with a unique tax ID, plus tenant ↔ company links
 - [ ] **T-015** Company ↔ agency relationships within a tenant, with several agencies per company
-- [ ] **T-016** Create a company from a prospect when a proposal is accepted. Handle a matching tax ID without revealing other tenants.
+- [ ] **T-016** Create a company from a prospect when a proposal is accepted. If the tax ID already exists, the company confirms and a platform admin approves, without revealing other tenants.
 - [ ] **T-017** Branding for agencies, companies and vendors
-- [ ] **T-018** Visibility rules from core-model §6.3: sub-agency roll-up, agencies never see each other, only the company sees across tenants
+- [ ] **T-018** Register resource types and actions with `authz-go`, and apply its scope filters (sub-agency roll-up, no cross-agency or cross-tenant leaks)
 - [ ] **T-019** Isolation tests: across tenants, across agencies, and sub-agency ↔ parent. These must stay green in CI from now on.
 - [ ] **T-020** Publish events through the outbox: `agency.assigned_to_tenant`, `vendor.assigned_to_tenant`, `company.created`, `company.linked_to_tenant`, `company.agency_linked`
 
@@ -101,7 +109,7 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 ### `services/tenant-go`
 
 - [ ] **T-021** Stack ADR
-- [ ] **T-022** Tenants: CRUD, statuses, domains and settings
+- [ ] **T-022** Tenants: CRUD, statuses, domains, settings and enabled modules
 - [ ] **T-023** Tenant branding, plus branding lookup by host before login
 - [ ] **T-024** Tenant provisioning saga, triggered by `tenant.created`
 
@@ -110,100 +118,109 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 - [ ] **T-025** Stack ADR, including the identity provider integration
 - [ ] **T-026** Users and memberships, including the home flag
 - [ ] **T-027** Invitations for associates, employees and prospect contacts (secure signing link)
-- [ ] **T-028** Switching the acting context (tenant switcher for agency, vendor, company and employee users) and issuing tokens
-- [ ] **T-029** `GET /me/context`, with branding resolved as in core-model §7
+- [ ] **T-028** Switching the acting context, and issuing tokens
+- [ ] **T-029** `GET /me/context`, with branding resolved as in core-model §8
 
 ### `services/authz-go`
 
-- [ ] **T-030** Stack ADR, including the authorization engine
-- [ ] **T-031** Permission list and predefined roles
-- [ ] **T-032** Custom roles per tenant, which can never exceed the creator's own permissions
-- [ ] **T-033** Scoped permission checks over gRPC, including sub-agency roll-up
-- [ ] **T-034** Cross-tenant grants, with an audit hook
+- [ ] **T-030** Stack ADR, including the rule storage design and caching
+- [ ] **T-031** Registry of resource types and actions, including business actions such as `proposal.withdraw_signed`
+- [ ] **T-032** Permission rules: subject (user / group / role), effect, scope, priority
+- [ ] **T-033** Conditions (expressions) and field rules (hidden / masked / read-only)
+- [ ] **T-034** Decision API over gRPC: deny wins, user > group > role, returns scope filters and field rules
+- [ ] **T-035** Groups, predefined roles and custom roles, which can never exceed the creator's own permissions
+- [ ] **T-036** Cross-tenant rules, and auditing of rule changes and cross-tenant access
+- [ ] **T-037** Decision tests: deny overrides, priority, typed scope sets, conditions, sub-agency scope
+
+### `services/approval-go`
+
+- [ ] **T-038** Stack ADR
+- [ ] **T-039** Approval requests: configurable action types, pending / approved / rejected / expired, `approval.requested` and `approval.decided` events
 
 ### `services/gateway-go`
 
-- [ ] **T-035** Stack ADR
-- [ ] **T-036** Routing, resolving the tenant from the host, and verifying JWTs
-- [ ] **T-037** Context header injection and per-tenant rate limits
+- [ ] **T-040** Stack ADR
+- [ ] **T-041** Routing, resolving the tenant from the host, and verifying JWTs
+- [ ] **T-042** Authorization check through `authz-go`, context header injection and per-tenant rate limits
 
 ## Phase 3 — Frontend foundation
 
-- [ ] **T-038** Stack ADR: framework, Module Federation tooling, state, testing
-- [ ] **T-039** The `design-system`, `branding` and `sdk` packages
-- [ ] **T-040** `shell-portal`: login, layout, tenant/context switcher, loading micro-frontends, applying branding
-- [ ] **T-041** `mfe-platform-admin`: tenants, agencies, vendors, companies and assignments
-- [ ] **T-042** `mfe-organizations`: agencies, sub-agencies and companies, for tenant and agency users
-- [ ] **T-043** `mfe-access`: associates, roles, custom roles and grants
+- [ ] **T-043** Stack ADR: framework, Module Federation tooling, state, testing
+- [ ] **T-044** The `design-system`, `branding` and `sdk` packages
+- [ ] **T-045** `shell-portal`: login, layout, tenant/context switcher, loading micro-frontends, applying branding, permission-aware navigation
+- [ ] **T-046** `mfe-platform-admin`: tenants, agencies, vendors, companies, assignments and the approvals queue
+- [ ] **T-047** `mfe-organizations`: agencies, sub-agencies and companies, for tenant and agency users
+- [ ] **T-048** `mfe-access`: associates, groups, roles, custom roles and permission rules
 
 ## Phase 4 — Employees (`services/member-flask`)
 
-- [ ] **T-044** Stack ADR, including encryption of personal data and company-scoped isolation
-- [ ] **T-045** Employees: CRUD, employment status, eligibility facts (age, state, tobacco) and eligibility dates
-- [ ] **T-046** Dependents
-- [ ] **T-047** Census file import, with validation and an error report
-- [ ] **T-048** Tenant and agency access to employees, as decided in core-model §8 Q2–Q3
-- [ ] **T-049** Invite employees to the member portal (with `identity-go`)
-- [ ] **T-050** Publish events: `employee.created`, `employee.eligibility_changed`, `employee.terminated`
-- [ ] **T-051** `mfe-members`
+- [ ] **T-049** Stack ADR, including encryption of personal data and company-scoped isolation
+- [ ] **T-050** Employees: one shared list per company; CRUD, employment status, eligibility facts and dates
+- [ ] **T-051** Dependents
+- [ ] **T-052** Field-level masking of sensitive fields, with an audited unmask
+- [ ] **T-053** Census file import, with validation and an error report
+- [ ] **T-054** Invite employees to the member portal (with `identity-go`)
+- [ ] **T-055** Publish events: `employee.created`, `employee.eligibility_changed`, `employee.terminated`
+- [ ] **T-056** `mfe-members`
 
-## Phase 5 — Products (`services/reference-data-flask`, `services/catalog-flask`)
+## Phase 5 — Products (`services/reference-data-flask`, `services/catalog-flask`, `services/calc-engine-cpp`)
 
-- [ ] **T-052** `reference-data-flask` stack ADR
-- [ ] **T-053** Reference data: countries, states and industry codes
-- [ ] **T-054** `catalog-flask` stack ADR, including how overrides and rules are stored
-- [ ] **T-055** Product classes, product types and specification definitions
-- [ ] **T-056** Coverage tiers and rate buckets, with display flags
-- [ ] **T-057** Products: details, specification values, media links and eligibility
-- [ ] **T-058** Product groups (variants) and add-ons
-- [ ] **T-059** Product rules: storage, and the initial rule types from core-model §4.4
-- [ ] **T-060** Vendor products: platform overrides, and rates per tier, age band and state made up of buckets
-- [ ] **T-061** Override policy: per-field and per-bucket locks and limits, plus effective-value calculation. Decide exactly which fields are overridable.
-- [ ] **T-062** `mfe-catalog`: catalog setup, products and vendor products
+- [ ] **T-057** `reference-data-flask` stack ADR
+- [ ] **T-058** Reference data: countries, states and industry codes
+- [ ] **T-059** `catalog-flask` stack ADR, including the schema discussion for products, rates, locks and rules
+- [ ] **T-060** Product classes, product types and attribute definitions per class
+- [ ] **T-061** Coverage tiers, rate components (with default lock policies) and rating factors
+- [ ] **T-062** Products: details, attribute values, media, tiers, pricing method, add-ons
+- [ ] **T-063** Product rules: configuring the built-in rules, plus expression rules (overrides and extra conditions), validated when saved
+- [ ] **T-064** Vendor products: overrides and effective-dated rate versions (one rate table per version, split into components)
+- [ ] **T-065** Lock policies: per field and per component; vendor products can adjust them, templates can only tighten them; effective-value calculation. Decide exactly which fields are overridable.
+- [ ] **T-066** Vendor users editing their own vendor products
+- [ ] **T-067** `calc-engine-cpp` stack ADR
+- [ ] **T-068** `calc-engine-cpp`: rate calculation for every pricing method and rating factor
+- [ ] **T-069** `calc-engine-cpp`: rule evaluation over gRPC (built-in rules, expression overrides and extra conditions)
+- [ ] **T-070** `mfe-catalog`: catalog setup, products, rules and vendor products
 
 ## Phase 6 — Templates (`services/catalog-flask`)
 
-- [ ] **T-063** Templates and template items, with tenant overrides that only tighten the policy
-- [ ] **T-064** Validate templates against product rules and re-check them on `vendor_product.updated`
-- [ ] **T-065** Assign templates to agencies, inherited by sub-agencies, and publish `template.assigned`
-- [ ] **T-066** Template screens in `mfe-catalog`
+- [ ] **T-071** Templates and template items, with tenant overrides that only tighten locks
+- [ ] **T-072** Validate templates against product rules, and re-check them when new rates are published
+- [ ] **T-073** Assign templates to agencies, inherited by sub-agencies, and publish `template.assigned`
+- [ ] **T-074** Template screens in `mfe-catalog`
 
 ## Phase 7 — Proposals
 
-- [ ] **T-067** `calc-engine-cpp` stack ADR
-- [ ] **T-068** `calc-engine-cpp`: rate calculation (summing buckets, resolving the effective value through the override layers)
-- [ ] **T-069** `calc-engine-cpp`: product rule evaluation over gRPC
-- [ ] **T-070** `proposal-flask` stack ADR
-- [ ] **T-071** Create proposals from assigned templates (own or a parent's), with a snapshot and versioning
-- [ ] **T-072** Agency overrides: editable rate buckets within limits, and add-on selection
-- [ ] **T-073** Contribution rules and premium quote
-- [ ] **T-074** Prospect proposals: collect onboarding data, and sign through a secure link
-- [ ] **T-075** Send → view → accept a selection (product rules checked) with signature / reject / request a revision
-- [ ] **T-076** Expiry, withdrawal, withdrawal after signing (rules from core-model §8 Q1), and lifecycle rules
-- [ ] **T-077** Visibility: agencies see only their own (and their sub-agencies') proposals; the company sees all of them
-- [ ] **T-078** `document-rust` stack ADR
-- [ ] **T-079** `document-rust`: storage and proposal PDFs
-- [ ] **T-080** `notification-go` stack ADR, plus emails for proposal events
-- [ ] **T-081** `mfe-proposals`: proposal builder, company review and acceptance
+- [ ] **T-075** `proposal-flask` stack ADR
+- [ ] **T-076** Create proposals from a subset of an assigned template's products (the agency's own or a parent's), with a snapshot and versioning
+- [ ] **T-077** Agency overrides within locks: rate components, add-ons, display names and other fields
+- [ ] **T-078** Contribution rules and a premium quote (`calc-engine-cpp`)
+- [ ] **T-079** Prospect proposals: collect onboarding data, sign through a secure link, approval flow when the tax ID already exists
+- [ ] **T-080** Send → view → accept a selection (product rules checked) with signature / reject / request a revision
+- [ ] **T-081** Expiry, withdrawal, and withdrawal after signing (`proposal.withdraw_signed` permission and its conditions)
+- [ ] **T-082** Visibility: an agency sees its own and its sub-agencies' proposals; the company sees all of them
+- [ ] **T-083** `document-rust` stack ADR
+- [ ] **T-084** `document-rust`: storage and proposal PDFs
+- [ ] **T-085** `notification-go` stack ADR, plus emails for proposal and approval events
+- [ ] **T-086** `mfe-proposals`: proposal builder, company review and acceptance
 
 ## Phase 8 — Plans and enrollment (`services/enrollment-flask`)
 
-- [ ] **T-082** Stack ADR
-- [ ] **T-083** Create a plan from `proposal.accepted`: snapshot of the accepted items, agency of record
-- [ ] **T-084** Cancel the plan on `proposal.withdrawn_after_signing`
-- [ ] **T-085** Eligibility rules, contribution rules and pay frequencies
-- [ ] **T-086** Enrollment windows: initial, open and special
-- [ ] **T-087** Employee self-enrollment: elections, tiers, dependents, add-ons, waivers, resolving the product group variant
-- [ ] **T-088** Per-paycheck employee and employer cost from `calc-engine-cpp`
-- [ ] **T-089** Company admin enrolling on behalf of an employee
-- [ ] **T-090** `calc-engine-cpp`: auto-enrollment optimizer (budget, priority, product rules)
-- [ ] **T-091** Auto-enrollment workflow: runs when setup is complete and on `employee.created` / `employee.eligibility_changed`; never overrides an employee's own choices
-- [ ] **T-092** Employee changes to elections (superseding enrollments), using the timing rules from core-model §8 Q5
-- [ ] **T-093** Rule to stop an employee enrolling in conflicting plans (core-model §8 Q8)
-- [ ] **T-094** Terminations, and what happens to enrollments when an employee is terminated
-- [ ] **T-095** Plan renewal: renew the plan, or link a new proposal
-- [ ] **T-096** `shell-member` and `mfe-self-enrollment`
-- [ ] **T-097** `mfe-enrollments`, for company and agency users
+- [ ] **T-087** Stack ADR
+- [ ] **T-088** Create a plan from `proposal.accepted`: a copy of the accepted items, and the agency of record
+- [ ] **T-089** Cancel the plan on `proposal.withdrawn_after_signing`, handling existing enrollments (core-model §11 Q1)
+- [ ] **T-090** Eligibility rules, contribution rules and pay frequencies
+- [ ] **T-091** Enrollment windows: initial and open
+- [ ] **T-092** Life events and special enrollment windows for one employee
+- [ ] **T-093** Employee self-enrollment: elections, tiers, coverage amounts, dependents, add-ons and waivers, with rating factors resolved
+- [ ] **T-094** Per-paycheck employee and employer cost (`calc-engine-cpp`)
+- [ ] **T-095** Company admin enrolling on behalf of an employee
+- [ ] **T-096** `calc-engine-cpp`: auto-enrollment optimizer (budget, priority, product rules)
+- [ ] **T-097** Auto-enrollment workflow: runs when setup is complete and for each new or newly eligible employee; never overrides an employee's own choices
+- [ ] **T-098** Changing elections (superseding enrollments) during windows and after life events
+- [ ] **T-099** Overlapping plans in the same class: enforce product rules across a company's plans
+- [ ] **T-100** Terminations, and what happens to enrollments when an employee is terminated
+- [ ] **T-101** Plan renewal: renew the plan, or link a new proposal
+- [ ] **T-102** `shell-member` and `mfe-self-enrollment`
+- [ ] **T-103** `mfe-enrollments`, for company and agency users
 
 ## Phase 9 — Billing and money
 
@@ -213,9 +230,9 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 
 Each item starts with a stack ADR.
 
-- [ ] **T-098** `audit-rust`: hash-chained audit log, including cross-tenant access records
-- [ ] **T-099** `file-exchange-rust`: SFTP feeds with vendors
-- [ ] **T-100** `data-import-rust`: mapping-driven data import for products, organizations and census
-- [ ] **T-101** `reporting-flask`: enrollment and census reports (regulatory reports come later, with billing)
-- [ ] **T-102** Observability: OpenTelemetry, logs and metrics
-- [ ] **T-103** CI that builds only what changed, plus Helm charts
+- [ ] **T-104** `audit-rust`: hash-chained audit log, covering rule changes, unmasked views and cross-tenant access
+- [ ] **T-105** `file-exchange-rust`: SFTP feeds with vendors
+- [ ] **T-106** `data-import-rust`: mapping-driven data import for products, organizations and census
+- [ ] **T-107** `reporting-flask`: enrollment and census reports (regulatory reports come later, with billing)
+- [ ] **T-108** Observability: OpenTelemetry, logs and metrics
+- [ ] **T-109** CI that builds only what changed, plus Helm charts

@@ -25,7 +25,7 @@ Microservices on the backend, micro-frontends on the frontend.
 
 | Area | Language | Services |
 |---|---|---|
-| Platform | Go | `gateway`, `identity`, `authz`, `tenant`, `notification` |
+| Platform | Go | `gateway`, `identity`, `authz`, `approval`, `tenant`, `notification` |
 | Core business | Python (Flask) | `organization`, `reference-data`, `catalog`, `proposal`, `member`, `enrollment`, `reporting` |
 | Calculation | C++ | `calc-engine` (premiums, auto-enrollment optimization, product rules) |
 | Money | C# (.NET) | `commission`, `billing`, `payment` |
