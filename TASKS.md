@@ -31,17 +31,17 @@ Each one must cover:
 
 ## Phase 0 — Foundations
 
-### [~] T-001 · Core domain model
+### [x] T-001 · Core domain model
 
-Draft v3 written: [docs/domain/core-model.md](docs/domain/core-model.md).
+Agreed: [docs/domain/core-model.md](docs/domain/core-model.md).
 
 - [x] Round 1 questions answered
 - [x] Round 2 questions answered (organizations and access)
 - [x] Round 3 questions answered (product structure)
 - [x] Round 4 questions answered
-- [ ] Review the draft and mark the status *Agreed*
+- [x] Reviewed and marked *Agreed*
 
-### [ ] T-002 · Cross-cutting stack decisions
+### [~] T-002 · Cross-cutting stack decisions
 
 - Create an ADR template at `docs/adr/0000-template.md`.
 - Write one ADR for each of these platform-wide choices:

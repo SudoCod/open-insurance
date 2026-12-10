@@ -1,6 +1,6 @@
 # Core Domain Model
 
-**Status:** Draft v3. Every open question has been answered (§10); ready for final review in T-001.
+**Status:** Agreed (v3, 2026-12-10). Changes from now on are recorded as ADRs or new decision rounds in §10.
 
 This document defines the core business entities, how they relate to each other, who can do what, and how a product moves from the catalog to an employee's enrollment.
 
