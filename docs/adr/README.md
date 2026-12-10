@@ -22,3 +22,4 @@ Service stack ADRs are named `NNNN-<service>-stack.md`.
 | [0012](0012-cache.md) | Valkey |
 | [0013](0013-hosting.md) | Kubernetes, cloud-neutral, Helm + operators |
 | [0014](0014-ids.md) | UUIDv7 |
+| [0015](0015-libs-python-stack.md) | libs/python: Python 3.14, uv workspace, Flask 3, Pydantic v2, SQLAlchemy 2, psycopg 3, Alembic, structlog |
