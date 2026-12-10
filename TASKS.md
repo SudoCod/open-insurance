@@ -49,7 +49,9 @@ Decisions written up as ADRs: [docs/adr](docs/adr/README.md).
 - [x] ADRs 0001–0014: API style, Kafka, event format, Temporal, identity, authorization, CEL, PostgreSQL, object storage, OpenBao, observability, Valkey, Kubernetes, UUIDv7
 - [ ] Review the ADRs
 
-### [ ] T-003 · Local development environment
+### [~] T-003 · Local development environment
+
+*Python tooling (uv workspace, ruff, mypy, pytest, `.editorconfig`, pre-commit) was done in T-004. Remaining: Docker Compose infrastructure and `buf`.*
 
 - Set up `deploy/compose/` with the infrastructure chosen in T-002: PostgreSQL, Kafka (single KRaft node) and Apicurio Registry, Temporal, Valkey, OpenBao (dev mode), S3-compatible storage, and Grafana LGTM.
 - Add `buf` configuration in `contracts/` for linting, breaking-change checks and code generation.
@@ -58,7 +60,7 @@ Decisions written up as ADRs: [docs/adr](docs/adr/README.md).
 
 **Done when:** a fresh clone can start the infrastructure and run the linters and tests with one command each.
 
-### [~] T-004 · `libs/python` — stack ADR and package skeleton
+### [x] T-004 · `libs/python` — stack ADR and package skeleton
 
 ### [ ] T-005 · `libs/python` — request context
 
