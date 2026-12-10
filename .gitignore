@@ -1,0 +1,42 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Go
+*.test
+*.out
+
+# Rust
+target/
+
+# C# / .NET
+bin/
+obj/
+
+# C++
+build/
+cmake-build-*/
+
+# Node / frontends
+node_modules/
+dist/
+.turbo/
