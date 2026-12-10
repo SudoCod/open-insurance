@@ -58,7 +58,7 @@ Decisions written up as ADRs: [docs/adr](docs/adr/README.md).
 
 **Done when:** a fresh clone can start the infrastructure and run the linters and tests with one command each.
 
-### [ ] T-004 · `libs/python` — stack ADR and package skeleton
+### [~] T-004 · `libs/python` — stack ADR and package skeleton
 
 ### [ ] T-005 · `libs/python` — request context
 
