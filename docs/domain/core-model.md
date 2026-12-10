@@ -119,6 +119,8 @@ Agencies, vendors and companies are all **registered once at platform level** an
 
 ## 4. Products
 
+> **Provisional.** This section describes the concepts only. The entities and fields below are placeholders. The real product and database structure will be designed from the answers to §8 round 3, and later in the catalog stack ADR (T-054).
+
 ### 4.1 Catalog structure
 
 Everything in this table is platform-level and owned by `catalog-flask`.
