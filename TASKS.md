@@ -38,7 +38,7 @@ Draft v3 written: [docs/domain/core-model.md](docs/domain/core-model.md).
 - [x] Round 1 questions answered
 - [x] Round 2 questions answered (organizations and access)
 - [x] Round 3 questions answered (product structure)
-- [ ] Answer the remaining open questions in §11
+- [x] Round 4 questions answered
 - [ ] Review the draft and mark the status *Agreed*
 
 ### [ ] T-002 · Cross-cutting stack decisions
@@ -171,14 +171,14 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 - [ ] **T-060** Product classes, product types and attribute definitions per class
 - [ ] **T-061** Coverage tiers, rate components (with default lock policies) and rating factors
 - [ ] **T-062** Products: details, attribute values, media, tiers, pricing method, add-ons
-- [ ] **T-063** Product rules: configuring the built-in rules, plus expression rules (overrides and extra conditions), validated when saved
-- [ ] **T-064** Vendor products: overrides and effective-dated rate versions (one rate table per version, split into components)
+- [ ] **T-063** Product rules: configuring the built-in rules, plus expression rules (overrides and extra conditions), validated when saved; visual builder data model
+- [ ] **T-064** Vendor products: overrides and effective-dated rate versions (one rate table per version, split into components); versions in use become read-only
 - [ ] **T-065** Lock policies: per field and per component; vendor products can adjust them, templates can only tighten them; effective-value calculation. Decide exactly which fields are overridable.
 - [ ] **T-066** Vendor users editing their own vendor products
 - [ ] **T-067** `calc-engine-cpp` stack ADR
 - [ ] **T-068** `calc-engine-cpp`: rate calculation for every pricing method and rating factor
 - [ ] **T-069** `calc-engine-cpp`: rule evaluation over gRPC (built-in rules, expression overrides and extra conditions)
-- [ ] **T-070** `mfe-catalog`: catalog setup, products, rules and vendor products
+- [ ] **T-070** `mfe-catalog`: catalog setup, products, vendor products, and the rule builder (visual + raw)
 
 ## Phase 6 — Templates (`services/catalog-flask`)
 
@@ -206,7 +206,7 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 
 - [ ] **T-087** Stack ADR
 - [ ] **T-088** Create a plan from `proposal.accepted`: a copy of the accepted items, and the agency of record
-- [ ] **T-089** Cancel the plan on `proposal.withdrawn_after_signing`, handling existing enrollments (core-model §11 Q1)
+- [ ] **T-089** Cancel the plan on `proposal.withdrawn_after_signing`, ending enrollments on the termination date chosen at withdrawal
 - [ ] **T-090** Eligibility rules, contribution rules and pay frequencies
 - [ ] **T-091** Enrollment windows: initial and open
 - [ ] **T-092** Life events and special enrollment windows for one employee

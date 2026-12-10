@@ -1,6 +1,6 @@
 # Core Domain Model
 
-**Status:** Draft v3. Under review in T-001. Rounds 1–3 of the open questions have been answered (§10).
+**Status:** Draft v3. Every open question has been answered (§10); ready for final review in T-001.
 
 This document defines the core business entities, how they relate to each other, who can do what, and how a product moves from the catalog to an employee's enrollment.
 
@@ -164,6 +164,7 @@ A product has one **pricing method**:
 - A **vendor product** combines a product with a vendor.
 - It holds **rate versions**. Each version is a complete rate table with an effective date range.
 - New rates are added as a new version. Old versions are kept.
+- **A rate version that's in use is read-only.** Once a sent proposal or an active plan uses it, any change has to be saved as a new version with a new effective date.
 - Proposals and plans use the version that's valid for their effective dates.
 - **Vendor users maintain their own vendor products directly**, within their permissions. System admins can maintain every vendor product.
 
@@ -235,6 +236,7 @@ plan.participation_rate >= 0.25
 
 - **Every rule is evaluated in one place** (`calc-engine-cpp`), so every service gets the same answer.
 - **Rules are validated when they're saved** for syntax, allowed variables and type correctness. Each rule has a message to show when it fails.
+- **Admins build expressions in a visual builder** (fields, operators, values). Advanced users can switch to editing the raw expression.
 - **The same expression language is used for permission conditions** (§6).
 - **The language is chosen in an ADR** (T-002 / T-054). Common Expression Language (CEL) is the leading candidate: it is non-Turing-complete, safe to run, and has implementations in Go, C++, Python and Rust.
 
@@ -369,7 +371,7 @@ flowchart TD
 - **Withdrawal after signing:**
   - Allowed only for users who hold the `proposal.withdraw_signed` permission. That can be any of the company, the agency or the tenant, depending on their agreement.
   - It can carry conditions, for example "only before the plan year starts".
-  - It cancels the plan. What happens to existing enrollments is decided in §11 Q1.
+  - It cancels the plan. Whoever withdraws chooses the termination date, within the permission's conditions, and every enrollment in the plan ends on that date.
 - **Other agencies can still propose to the company.** Each agency sees only its own proposals and plans.
 
 **Proposal lifecycle:**
@@ -612,13 +614,19 @@ Start from the home membership and use the first match:
 | 17 | Product rules | Both: built-in rules in code (age bands, states, tobacco use, …), plus expressions that can override them or add extra conditions. |
 | 18 | Catalog maintenance | Vendors edit their own vendor products directly. |
 
+### Round 4
+
+| # | Topic | Decision |
+|---|---|---|
+| 1 | Enrollments after withdrawal | Whoever withdraws chooses the termination date. Every enrollment ends on that date. |
+| 2 | Vendor edits to rates in use | A rate version in use is read-only. Changes go into a new version. |
+| 3 | Writing expressions | A visual builder that generates the expression, plus raw editing for advanced users. |
+
 ---
 
 ## 11. Open questions
 
-1. **Withdrawal after signing and existing enrollments.** When a signed proposal is withdrawn, are existing enrollments terminated immediately, at the end of the current pay period, or on a date chosen when withdrawing?
-2. **Vendor edits to live rates.** A vendor can edit its own vendor products directly. Should an edit to a rate version already used by a sent proposal or an active plan be blocked (forcing a new version), or allowed? Copies protect sent proposals and plans either way.
-3. **Writing expressions.** Should admins write raw expressions, or build them in a visual builder (with raw editing for advanced users)?
+None at the moment. New questions will be added here as they come up during the build.
 
 ---
 
