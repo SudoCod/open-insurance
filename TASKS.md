@@ -43,21 +43,16 @@ Agreed: [docs/domain/core-model.md](docs/domain/core-model.md).
 
 ### [~] T-002 · Cross-cutting stack decisions
 
-- Create an ADR template at `docs/adr/0000-template.md`.
-- Write one ADR for each of these platform-wide choices:
-  - **API style:** REST externally, gRPC internally, versioning, error format
-  - **Message broker:** NATS JetStream, RabbitMQ or Kafka
-  - **Workflow engine:** Temporal or an alternative
-  - **Identity provider:** Keycloak, Zitadel or build our own
-  - **Authorization:** build our own rule engine (core-model §6) or use OpenFGA / SpiceDB / Cerbos underneath
-  - **Expression language** for product rules and permission conditions (CEL or an alternative), used the same way in Go, C++ and Python
-  - **Default database:** PostgreSQL version, one database per service
-  - **Object storage, secrets management and observability stack**
-  - **ID format:** UUIDv7
+Decisions written up as ADRs: [docs/adr](docs/adr/README.md).
+
+- [x] ADR template
+- [x] ADRs 0001–0014: API style, Kafka, event format, Temporal, identity, authorization, CEL, PostgreSQL, object storage, OpenBao, observability, Valkey, Kubernetes, UUIDv7
+- [ ] Review the ADRs
 
 ### [ ] T-003 · Local development environment
 
-- Set up `deploy/compose/` with Postgres, plus whatever infrastructure T-002 chose.
+- Set up `deploy/compose/` with the infrastructure chosen in T-002: PostgreSQL, Kafka (single KRaft node) and Apicurio Registry, Temporal, Valkey, OpenBao (dev mode), S3-compatible storage, and Grafana LGTM.
+- Add `buf` configuration in `contracts/` for linting, breaking-change checks and code generation.
 - Configure the Python tooling at the repo level: Python 3.12+, `uv`, `ruff`, `mypy`, `pytest`.
 - Add `.editorconfig` and pre-commit hooks.
 
@@ -115,11 +110,19 @@ Until `tenant-go` exists (Phase 2), refer to tenants by ID only.
 
 ### `services/identity-go`
 
-- [ ] **T-025** Stack ADR, including the identity provider integration
+- [ ] **T-025** Stack ADR: OIDC provider library, WebAuthn and SAML libraries, a threat model (STRIDE)
 - [ ] **T-026** Users and memberships, including the home flag
+- [ ] **T-026a** Email + password login (Argon2id, breached-password check), email verification, password reset
+- [ ] **T-026b** MFA: TOTP and recovery codes
+- [ ] **T-026c** Email one-time code login
+- [ ] **T-026d** Passkeys (WebAuthn)
+- [ ] **T-026e** Corporate SSO: SAML 2.0 and OIDC federation for companies, agencies and tenants
+- [ ] **T-026f** OIDC provider: authorization code + PKCE, short-lived JWTs, rotated refresh tokens, JWKS endpoint, key rotation from OpenBao
+- [ ] **T-026g** Sessions and devices, rate limiting, lockout, authentication audit events
 - [ ] **T-027** Invitations for associates, employees and prospect contacts (secure signing link)
-- [ ] **T-028** Switching the acting context, and issuing tokens
+- [ ] **T-028** Switching the acting context (issues a new token for the new context)
 - [ ] **T-029** `GET /me/context`, with branding resolved as in core-model §8
+- [ ] **T-029a** Security test suite, plus an external review before production
 
 ### `services/authz-go`
 

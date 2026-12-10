@@ -34,7 +34,8 @@ Microservices on the backend, micro-frontends on the frontend.
 
 How the services work together:
 
-- **Synchronous calls** between services use gRPC. **Events** go through a message broker. **Long-running workflows** run on Temporal.
+- **Synchronous calls** between services use gRPC. **Events** go through Kafka. **Long-running workflows** run on Temporal.
+- **Platform-wide technical decisions** are recorded in [docs/adr](docs/adr/README.md).
 - **Each service owns its own PostgreSQL database.** Tenant isolation is enforced with row-level security.
 - **Every request carries two contexts.** The *home* context (the user's own organization) drives branding. The *acting* context (the tenant and organization whose data is being accessed) drives authorization.
 
